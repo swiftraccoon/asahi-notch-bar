@@ -9,6 +9,8 @@ import St from 'gi://St';
 
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 
+import type {StageUnits} from './notch.ts';
+
 /** The panel's centre and right boxes, which GNOME Shell keeps private. */
 export interface PanelBoxes {
     /** Box that holds the clock by default. */
@@ -44,7 +46,7 @@ export class PanelLayout {
      *
      * @param stageHeight - Bar height in stage units.
      */
-    apply(stageHeight: number): void {
+    apply(stageHeight: StageUnits): void {
         Main.panel.set_height(stageHeight);
         this.#moveClock();
         this.#applied = true;

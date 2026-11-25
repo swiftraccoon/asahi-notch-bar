@@ -11,7 +11,14 @@ import {Extension} from 'resource:///org/gnome/shell/extensions/extension.js';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 
 import {physicalMonitors, readNotchRows, readPanelRows} from './hardware.ts';
-import {findBuiltinPrimary, panelStageHeight} from './notch.ts';
+import {
+    type PhysicalRows,
+    findBuiltinPrimary,
+    monitorScale,
+    panelStageHeight,
+    physicalRows,
+    stageUnits,
+} from './notch.ts';
 import {PanelLayout} from './panel.ts';
 
 /** Sizes the top bar to the notch while the built-in panel is the primary monitor. */
@@ -21,9 +28,9 @@ export default class AsahiNotchBarExtension extends Extension {
     /** The bar changes made while enabled. */
     #layout: PanelLayout | null = null;
     /** Notch height in physical rows; 0 until read. */
-    #notchRows = 0;
+    #notchRows = physicalRows(0);
     /** Physical rows of each connector's mode, read when first needed; 0 when unknown. */
-    readonly #panelRows = new Map<string, number>();
+    readonly #panelRows = new Map<string, PhysicalRows>();
 
     /** Read the notch height, then size the bar and follow monitor changes. */
     override enable(): void {
@@ -40,7 +47,7 @@ export default class AsahiNotchBarExtension extends Extension {
         Main.layoutManager.disconnectObject(this);
         this.#layout?.restore();
         this.#layout = null;
-        this.#notchRows = 0;
+        this.#notchRows = physicalRows(0);
         this.#panelRows.clear();
     }
 
@@ -103,9 +110,9 @@ export default class AsahiNotchBarExtension extends Extension {
         }
         const height = panelStageHeight({
             notchRows: this.#notchRows,
-            monitorStageHeight: monitor.height,
-            panelRows: this.#panelRows.get(builtin.get_connector()) ?? 0,
-            monitorScale: monitor.geometry_scale,
+            monitorStageHeight: stageUnits(monitor.height),
+            panelRows: this.#panelRows.get(builtin.get_connector()) ?? physicalRows(0),
+            monitorScale: monitorScale(monitor.geometry_scale),
         });
         if (height > 0) {
             layout.apply(height);

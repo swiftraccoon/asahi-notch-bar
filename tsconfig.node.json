@@ -4,7 +4,8 @@
     "module": "nodenext",
     "moduleResolution": "nodenext",
     "noEmit": true,
+    "allowJs": true,
     "types": ["node"]
   },
-  "include": ["src/notch.ts", "tests/*.ts", "tools/**/*.ts", "eslint.config.ts"]
+  "include": ["src/notch.ts", "tests/*.ts", "tools/**/*.ts", "eslint.config.mjs"]
 }

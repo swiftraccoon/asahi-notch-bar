@@ -17,6 +17,69 @@
  */
 export const MAX_NOTCH_ROWS = 160;
 
+/**
+ * Largest plausible panel height in physical rows.
+ *
+ * @remarks
+ * Well above 8K UHD's 4320 rows; a taller mode is a misread, not a panel.
+ */
+export const MAX_PANEL_ROWS = 16384;
+
+/** Brand that marks a validated {@link PhysicalRows}. */
+declare const physicalRowsBrand: unique symbol;
+/** Brand that marks a validated {@link StageUnits}. */
+declare const stageUnitsBrand: unique symbol;
+/** Brand that marks a validated {@link MonitorScale}. */
+declare const monitorScaleBrand: unique symbol;
+
+/** A validated count of physical display rows; 0 when unknown. */
+export type PhysicalRows = number & {
+    /** Minted only by {@link physicalRows}. */
+    readonly [physicalRowsBrand]: true;
+};
+/** A validated length in GNOME stage units; 0 when unknown. */
+export type StageUnits = number & {
+    /** Minted only by {@link stageUnits}. */
+    readonly [stageUnitsBrand]: true;
+};
+/** A validated monitor scale; 0 when unknown. */
+export type MonitorScale = number & {
+    /** Minted only by {@link monitorScale}. */
+    readonly [monitorScaleBrand]: true;
+};
+
+/**
+ * Validate a count of physical display rows.
+ *
+ * @param value - The unvalidated count.
+ * @returns The count, or 0 unless it is an integer of 0 to {@link MAX_PANEL_ROWS}.
+ */
+export function physicalRows(value: number): PhysicalRows {
+    return (
+        Number.isInteger(value) && value >= 0 && value <= MAX_PANEL_ROWS ? value : 0
+    ) as PhysicalRows;
+}
+
+/**
+ * Validate a length in GNOME stage units.
+ *
+ * @param value - The unvalidated length.
+ * @returns The length, or 0 unless it is finite and not negative.
+ */
+export function stageUnits(value: number): StageUnits {
+    return (Number.isFinite(value) && value >= 0 ? value : 0) as StageUnits;
+}
+
+/**
+ * Validate a monitor scale.
+ *
+ * @param value - The unvalidated scale.
+ * @returns The scale, or 0 unless it is finite and positive.
+ */
+export function monitorScale(value: number): MonitorScale {
+    return (Number.isFinite(value) && value > 0 ? value : 0) as MonitorScale;
+}
+
 /** Size in bytes of one big-endian device-tree cell. */
 const CELL_BYTES = 4;
 
@@ -43,13 +106,13 @@ export interface MonitorInfo {
 /** Inputs for {@link panelStageHeight}. */
 export interface PanelGeometry {
     /** Notch height in physical rows. */
-    readonly notchRows: number;
+    readonly notchRows: PhysicalRows;
     /** Height of the primary monitor in stage units. */
-    readonly monitorStageHeight: number;
+    readonly monitorStageHeight: StageUnits;
     /** Physical rows of the built-in panel's mode, or 0 when unknown. */
-    readonly panelRows: number;
+    readonly panelRows: PhysicalRows;
     /** Scale of the primary monitor, used when `panelRows` is unknown. */
-    readonly monitorScale: number;
+    readonly monitorScale: MonitorScale;
 }
 
 /**
@@ -58,12 +121,12 @@ export interface PanelGeometry {
  * @param cell - Raw property value.
  * @returns The notch height in rows, or 0 unless the value is one cell of 1 to {@link MAX_NOTCH_ROWS}.
  */
-export function parseNotchRows(cell: Uint8Array | null): number {
+export function parseNotchRows(cell: Uint8Array | null): PhysicalRows {
     if (cell?.length !== CELL_BYTES) {
-        return 0;
+        return physicalRows(0);
     }
     const rows = new DataView(cell.buffer, cell.byteOffset, CELL_BYTES).getUint32(0);
-    return rows > 0 && rows <= MAX_NOTCH_ROWS ? rows : 0;
+    return physicalRows(rows > 0 && rows <= MAX_NOTCH_ROWS ? rows : 0);
 }
 
 /**
@@ -104,14 +167,14 @@ export function parseNodePath(value: Uint8Array | null): string | null {
  * @param modes - Contents of `/sys/class/drm/<connector>/modes`.
  * @returns The mode height in physical rows, or 0 when unreadable.
  */
-export function parseModeRows(modes: Uint8Array | null): number {
+export function parseModeRows(modes: Uint8Array | null): PhysicalRows {
     if (!modes) {
-        return 0;
+        return physicalRows(0);
     }
     const end = modes.indexOf(ASCII.newline);
     const line = String.fromCharCode(...(end < 0 ? modes : modes.subarray(0, end)));
     const rows = /^\d+x(\d+)/.exec(line)?.[1];
-    return rows === undefined ? 0 : Number(rows);
+    return physicalRows(rows === undefined ? 0 : Number(rows));
 }
 
 /**
@@ -126,15 +189,18 @@ export function parseModeRows(modes: Uint8Array | null): number {
  * @param geometry - Notch and monitor measurements.
  * @returns The height rounded up, or 0 when the inputs are unusable.
  */
-export function panelStageHeight(geometry: PanelGeometry): number {
-    const {notchRows, monitorStageHeight, panelRows, monitorScale} = geometry;
+export function panelStageHeight(geometry: PanelGeometry): StageUnits {
+    const {notchRows, monitorStageHeight, panelRows, monitorScale: scale} = geometry;
+    if (![notchRows, monitorStageHeight, panelRows, scale].every(Number.isFinite)) {
+        return stageUnits(0);
+    }
     if (!(notchRows > 0)) {
-        return 0;
+        return stageUnits(0);
     }
     if (monitorStageHeight > 0 && panelRows > 0) {
-        return Math.ceil((notchRows * monitorStageHeight) / panelRows);
+        return stageUnits(Math.ceil((notchRows * monitorStageHeight) / panelRows));
     }
-    return monitorScale > 0 ? Math.ceil(notchRows / monitorScale) : 0;
+    return scale > 0 ? stageUnits(Math.ceil(notchRows / scale)) : stageUnits(0);
 }
 
 /**

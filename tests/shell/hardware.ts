@@ -14,7 +14,7 @@
 import GLib from 'gi://GLib';
 
 import type * as Hardware from '../../src/hardware.ts';
-import type {MonitorInfo} from '../../src/notch.ts';
+import {type MonitorInfo, physicalRows} from '../../src/notch.ts';
 
 /**
  * Read a positive integer from the harness environment.
@@ -45,7 +45,7 @@ const PANEL: MonitorInfo = {
  * @returns `NOTCH_TEST_ROWS`.
  */
 export const readNotchRows: typeof Hardware.readNotchRows = async () =>
-    await Promise.resolve(positiveInteger('NOTCH_TEST_ROWS'));
+    await Promise.resolve(physicalRows(positiveInteger('NOTCH_TEST_ROWS')));
 
 /**
  * Report the panel rows the harness configured.
@@ -53,7 +53,7 @@ export const readNotchRows: typeof Hardware.readNotchRows = async () =>
  * @returns `NOTCH_TEST_PANEL_ROWS`.
  */
 export const readPanelRows: typeof Hardware.readPanelRows = async () =>
-    await Promise.resolve(positiveInteger('NOTCH_TEST_PANEL_ROWS'));
+    await Promise.resolve(physicalRows(positiveInteger('NOTCH_TEST_PANEL_ROWS')));
 
 /**
  * Report a single built-in primary panel.

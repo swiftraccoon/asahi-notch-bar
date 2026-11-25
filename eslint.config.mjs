@@ -1,13 +1,14 @@
 // SPDX-License-Identifier: MIT
+// @ts-check
 /**
  * ESLint configuration: typescript-eslint's strictest type-checked rules, enforced
- * TSDoc on every declaration, and no inline suppressions.
+ * TSDoc on every declaration, and no inline suppressions. JavaScript with
+ * `// @ts-check`, so ESLint needs no TypeScript config loader.
  *
  * @packageDocumentation
  */
 
 import js from '@eslint/js';
-import prettier from 'eslint-config-prettier';
 import jsdoc from 'eslint-plugin-jsdoc';
 import tsdoc from 'eslint-plugin-tsdoc';
 import {defineConfig} from 'eslint/config';
@@ -118,5 +119,4 @@ export default defineConfig(
             'no-console': 'error',
         },
     },
-    prettier,
 );

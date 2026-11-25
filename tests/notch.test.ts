@@ -10,19 +10,26 @@ import {describe, test} from 'node:test';
 
 import {
     MAX_NOTCH_ROWS,
+    MAX_PANEL_ROWS,
     type MonitorInfo,
+    type MonitorScale,
+    type PhysicalRows,
+    type StageUnits,
     findBuiltinPrimary,
+    monitorScale,
     panelStageHeight,
     parseModeRows,
     parseModuleFlag,
     parseNodePath,
     parseNotchRows,
+    physicalRows,
+    stageUnits,
 } from '../src/notch.ts';
 
 /** Physical rows of the 15-inch MacBook Air M3 panel. */
-const PANEL_ROWS = 1864;
+const PANEL_ROWS = physicalRows(1864);
 /** Notch rows that m1n1 reports for that panel. */
-const NOTCH_ROWS = 64;
+const NOTCH_ROWS = physicalRows(64);
 
 /**
  * Encode text as the bytes a sysfs or device-tree read returns.
@@ -132,17 +139,52 @@ await describe('parseModeRows', async () => {
         assert.equal(parseModeRows(ascii('garbage\n')), 0);
         assert.equal(parseModeRows(null), 0);
     });
+
+    await test('accepts heights up to the panel limit and rejects taller misreads', () => {
+        assert.equal(parseModeRows(ascii(`2880x${String(MAX_PANEL_ROWS)}`)), MAX_PANEL_ROWS);
+        assert.equal(parseModeRows(ascii(`2880x${String(MAX_PANEL_ROWS + 1)}`)), 0);
+        assert.equal(parseModeRows(ascii('2880x999999999')), 0);
+    });
+});
+
+await describe('unit validators', async () => {
+    await test('physicalRows keeps integers up to the panel limit only', () => {
+        assert.equal(physicalRows(0), 0);
+        assert.equal(physicalRows(NOTCH_ROWS), NOTCH_ROWS);
+        assert.equal(physicalRows(MAX_PANEL_ROWS), MAX_PANEL_ROWS);
+        assert.equal(physicalRows(MAX_PANEL_ROWS + 1), 0);
+        assert.equal(physicalRows(-1), 0);
+        assert.equal(physicalRows(1.5), 0);
+        assert.equal(physicalRows(Number.NaN), 0);
+        assert.equal(physicalRows(Number.POSITIVE_INFINITY), 0);
+    });
+
+    await test('stageUnits keeps finite non-negative lengths only', () => {
+        assert.equal(stageUnits(0), 0);
+        assert.equal(stageUnits(32.5), 32.5);
+        assert.equal(stageUnits(-1), 0);
+        assert.equal(stageUnits(Number.NaN), 0);
+        assert.equal(stageUnits(Number.POSITIVE_INFINITY), 0);
+    });
+
+    await test('monitorScale keeps finite positive scales only', () => {
+        assert.equal(monitorScale(1.25), 1.25);
+        assert.equal(monitorScale(0), 0);
+        assert.equal(monitorScale(-1), 0);
+        assert.equal(monitorScale(Number.NaN), 0);
+        assert.equal(monitorScale(Number.POSITIVE_INFINITY), 0);
+    });
 });
 
 await describe('panelStageHeight', async () => {
     await test('covers every notch row with no spare row at any common scale', () => {
         for (const scale of [1, 1.25, 4 / 3, 1.5, 1.75, 2, 2.5, 3]) {
-            const monitorStageHeight = Math.floor(PANEL_ROWS / scale);
+            const monitorStageHeight = stageUnits(Math.floor(PANEL_ROWS / scale));
             const height = panelStageHeight({
                 notchRows: NOTCH_ROWS,
                 monitorStageHeight,
                 panelRows: PANEL_ROWS,
-                monitorScale: scale,
+                monitorScale: monitorScale(scale),
             });
             const rowsPerUnit = PANEL_ROWS / monitorStageHeight;
             assert.ok(height * rowsPerUnit >= NOTCH_ROWS, `scale ${String(scale)} leaves a row`);
@@ -156,18 +198,27 @@ await describe('panelStageHeight', async () => {
     await test('uses physical pixels in physical layout mode whatever the scale', () => {
         const geometry = {
             notchRows: NOTCH_ROWS,
-            monitorStageHeight: PANEL_ROWS,
+            monitorStageHeight: stageUnits(PANEL_ROWS),
             panelRows: PANEL_ROWS,
-            monitorScale: 2,
+            monitorScale: monitorScale(2),
         };
         assert.equal(panelStageHeight(geometry), NOTCH_ROWS);
     });
 
     await test('falls back to the monitor scale without the panel rows', () => {
-        const geometry = {notchRows: 74, monitorStageHeight: 1000, panelRows: 0, monitorScale: 2};
+        const geometry = {
+            notchRows: physicalRows(74),
+            monitorStageHeight: stageUnits(1000),
+            panelRows: physicalRows(0),
+            monitorScale: monitorScale(2),
+        };
         assert.equal(panelStageHeight(geometry), 37);
         assert.equal(
-            panelStageHeight({...geometry, monitorStageHeight: 0, panelRows: PANEL_ROWS}),
+            panelStageHeight({
+                ...geometry,
+                monitorStageHeight: stageUnits(0),
+                panelRows: PANEL_ROWS,
+            }),
             37,
         );
     });
@@ -175,14 +226,33 @@ await describe('panelStageHeight', async () => {
     await test('is zero for unusable inputs', () => {
         const geometry = {
             notchRows: NOTCH_ROWS,
-            monitorStageHeight: 0,
-            panelRows: 0,
-            monitorScale: 0,
+            monitorStageHeight: stageUnits(0),
+            panelRows: physicalRows(0),
+            monitorScale: monitorScale(0),
         };
         assert.equal(panelStageHeight(geometry), 0);
-        assert.equal(panelStageHeight({...geometry, monitorScale: Number.NaN}), 0);
-        assert.equal(panelStageHeight({...geometry, notchRows: 0, monitorScale: 1}), 0);
-        assert.equal(panelStageHeight({...geometry, notchRows: Number.NaN, monitorScale: 1}), 0);
+        assert.equal(
+            panelStageHeight({
+                ...geometry,
+                notchRows: physicalRows(0),
+                monitorScale: monitorScale(1),
+            }),
+            0,
+        );
+    });
+
+    await test('is zero when any input is not finite, however it was forged', () => {
+        const geometry = {
+            notchRows: NOTCH_ROWS,
+            monitorStageHeight: stageUnits(PANEL_ROWS),
+            panelRows: PANEL_ROWS,
+            monitorScale: monitorScale(1),
+        };
+        const forged = Number.POSITIVE_INFINITY;
+        assert.equal(panelStageHeight({...geometry, notchRows: forged as PhysicalRows}), 0);
+        assert.equal(panelStageHeight({...geometry, monitorStageHeight: forged as StageUnits}), 0);
+        assert.equal(panelStageHeight({...geometry, panelRows: forged as PhysicalRows}), 0);
+        assert.equal(panelStageHeight({...geometry, monitorScale: forged as MonitorScale}), 0);
     });
 });
 

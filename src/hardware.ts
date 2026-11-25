@@ -14,10 +14,12 @@ import GLib from 'gi://GLib';
 
 import {
     type MonitorInfo,
+    type PhysicalRows,
     parseModeRows,
     parseModuleFlag,
     parseNodePath,
     parseNotchRows,
+    physicalRows,
 } from './notch.ts';
 
 Gio._promisify(Gio.File.prototype, 'load_contents_async');
@@ -116,13 +118,13 @@ async function listNames(path: string, cancellable: Gio.Cancellable): Promise<st
  * @returns The notch height in physical rows, or 0 when hidden or unknown.
  * @throws {@link GLib.Error} `Gio.IOErrorEnum.CANCELLED` when `cancellable` is cancelled.
  */
-export async function readNotchRows(cancellable: Gio.Cancellable): Promise<number> {
+export async function readNotchRows(cancellable: Gio.Cancellable): Promise<PhysicalRows> {
     if (!parseModuleFlag(await readBytes(SHOW_NOTCH, cancellable))) {
-        return 0;
+        return physicalRows(0);
     }
     const node = parseNodePath(await readBytes(`${DEVICE_TREE}/aliases/dcp`, cancellable));
     if (node === null) {
-        return 0;
+        return physicalRows(0);
     }
     return parseNotchRows(await readBytes(`${DEVICE_TREE}${node}/apple,notch-height`, cancellable));
 }
@@ -138,11 +140,11 @@ export async function readNotchRows(cancellable: Gio.Cancellable): Promise<numbe
 export async function readPanelRows(
     connector: string,
     cancellable: Gio.Cancellable,
-): Promise<number> {
+): Promise<PhysicalRows> {
     const entries = await listNames(DRM_CLASS, cancellable);
     const entry = entries.find(name => name.endsWith(`-${connector}`));
     if (entry === undefined) {
-        return 0;
+        return physicalRows(0);
     }
     return parseModeRows(await readBytes(`${DRM_CLASS}/${entry}/modes`, cancellable));
 }
